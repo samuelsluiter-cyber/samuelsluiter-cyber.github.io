@@ -8,12 +8,14 @@
   <title>Samuel Sluiter – Software Developer | macOS, Swift &amp; Open Source</title>
   <meta name="description" content="Samuel Sluiter (samuelsluiter-cyber) – Software developer from Germany building native macOS apps in Swift/SwiftUI (DualSenseMac, PianoFlow) and open-source C++ SKSE plugin ports for Skyrim 1.7.104.">
   <link rel="canonical" href="https://samuelsluiter-cyber.github.io/">
+  <link rel="icon" href="https://github.com/samuelsluiter-cyber.png?size=64" type="image/png">
   <link rel="me" href="https://github.com/samuelsluiter-cyber">
   <link rel="me" href="https://dev.to/samuelsluiter-cyber">
   <meta property="og:title" content="Samuel Sluiter – Software Developer">
   <meta property="og:description" content="Native macOS &amp; SwiftUI apps, web tools, and open-source Skyrim 1.7.104 SKSE plugin ports by Samuel Sluiter (samuelsluiter-cyber).">
   <meta property="og:type" content="profile">
   <meta property="og:url" content="https://samuelsluiter-cyber.github.io/">
+  <meta property="og:image" content="https://github.com/samuelsluiter-cyber.png?size=400">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -21,6 +23,7 @@
     "name": "Samuel Sluiter",
     "alternateName": "samuelsluiter-cyber",
     "url": "https://samuelsluiter-cyber.github.io/",
+    "image": "https://github.com/samuelsluiter-cyber.png?size=400",
     "jobTitle": "Software Developer",
     "description": "Software developer from Germany building native macOS apps in Swift/SwiftUI and open-source C++ SKSE compatibility ports for Skyrim SE/AE 1.7.104.",
     "address": {
@@ -109,17 +112,32 @@
     header {
       margin-bottom: 40px;
     }
+    .hero-head {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 14px;
+    }
+    .avatar {
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      object-fit: cover;
+      flex-shrink: 0;
+      background: var(--surface);
+    }
     h1 {
       font-size: clamp(2rem, 5vw, 2.75rem);
       line-height: 1.15;
-      margin: 0 0 8px;
+      margin: 0 0 6px;
       letter-spacing: -0.02em;
     }
     .handle {
       color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.95rem;
-      margin: 0 0 16px;
+      margin: 0;
     }
     .lead {
       max-width: 62ch;
@@ -225,8 +243,13 @@
 <body>
   <div class="container">
     <header>
-      <h1>Samuel Sluiter</h1>
-      <p class="handle">@samuelsluiter-cyber · Germany</p>
+      <div class="hero-head">
+        <img class="avatar" src="https://github.com/samuelsluiter-cyber.png?size=240" alt="Samuel Sluiter" width="84" height="84" fetchpriority="high">
+        <div>
+          <h1>Samuel Sluiter</h1>
+          <p class="handle">@samuelsluiter-cyber · Germany</p>
+        </div>
+      </div>
       <p class="lead">
         Software developer building native macOS apps in Swift/SwiftUI, web applications, and open-source C++23 / SKSE compatibility patches for Skyrim SE/AE 1.7.104 (cross-compiled from Apple Silicon via <code>clang-cl</code> &amp; <code>xwin</code>).
       </p>
