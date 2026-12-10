@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Live PS5 DualSense Audio-to-Haptics on macOS Without BlackHole (Swift 6 + CoreAudio Process Tap) – Samuel Sluiter</title>
+  <meta name="description" content="How DualSenseMac captures per-process Wine/CrossOver game audio on macOS using CoreAudio Process Tap, runs allocation-free real-time DSP in Swift 6, and drives PS5 DualSense USB channels 3 &amp; 4 voice-coil actuators without BlackHole.">
+  <link rel="canonical" href="https://samuelsluiter-cyber.github.io/posts/dualsense-mac-coreaudio-haptics.html">
+  <link rel="author" href="https://samuelsluiter-cyber.github.io/">
+  <meta property="og:title" content="Live PS5 DualSense Audio-to-Haptics on macOS Without BlackHole">
+  <meta property="og:description" content="CoreAudio Process Tap, allocation-free Swift 6 DSP, and Sony HID report subtleties behind DualSenseMac.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://samuelsluiter-cyber.github.io/posts/dualsense-mac-coreaudio-haptics.html">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Live PS5 DualSense Audio-to-Haptics on macOS Without BlackHole (Swift 6 + CoreAudio Process Tap)",
+    "description": "How DualSenseMac captures per-process Wine/CrossOver game audio on macOS using CoreAudio Process Tap, runs allocation-free real-time DSP in Swift 6, and drives PS5 DualSense USB channels 3 and 4 voice-coil actuators without BlackHole.",
+    "datePublished": "2026-12-10",
+    "dateModified": "2026-12-10",
+    "url": "https://samuelsluiter-cyber.github.io/posts/dualsense-mac-coreaudio-haptics.html",
+    "author": {
+      "@type": "Person",
+      "name": "Samuel Sluiter",
+      "alternateName": "samuelsluiter-cyber",
+      "url": "https://samuelsluiter-cyber.github.io/",
+      "sameAs": [
+        "https://github.com/samuelsluiter-cyber"
+      ]
+    },
+    "about": [
+      "macOS",
+      "Swift 6",
+      "CoreAudio",
+      "PlayStation DualSense",
+      "Audio-to-Haptics",
+      "DSP"
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #f6f8fa;
+      --bg-dark: #0d1117;
+      --surface-light: #ffffff;
+      --surface-dark: #161b22;
+      --code-light: #eef2f6;
+      --code-dark: #1c2128;
+      --fg-light: #1f2328;
+      --fg-dark: #e6edf3;
+      --muted-light: #59636e;
+      --muted-dark: #8b949e;
+      --border-light: #d1d9e0;
+      --border-dark: #30363d;
+      --accent-light: #0969da;
+      --accent-dark: #58a6ff;
+
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --code: var(--code-light);
+      --fg: var(--fg-light);
+      --muted: var(--muted-light);
+      --border: var(--border-light);
+      --accent: var(--accent-light);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --code: var(--code-dark);
+        --fg: var(--fg-dark);
+        --muted: var(--muted-dark);
+        --border: var(--border-dark);
+        --accent: var(--accent-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --code: light-dark(var(--code-light), var(--code-dark));
+        --fg: light-dark(var(--fg-light), var(--fg-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 16.5px/1.7 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 40px 20px 72px;
+    }
+    .back {
+      display: inline-block;
+      margin-bottom: 24px;
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+      font-size: 0.94rem;
+    }
+    .back:hover { text-decoration: underline; }
+    article header {
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 {
+      font-size: clamp(1.7rem, 4.2vw, 2.3rem);
+      line-height: 1.2;
+      margin: 0 0 12px;
+      letter-spacing: -0.02em;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin: 0;
+    }
+    .meta a { color: var(--accent); text-decoration: none; }
+    .meta a:hover { text-decoration: underline; }
+    h2 {
+      font-size: 1.35rem;
+      margin: 34px 0 12px;
+      line-height: 1.3;
+    }
+    p { margin: 0 0 16px; }
+    ul { margin: 0 0 18px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+    a { color: var(--accent); }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code);
+      padding: 2px 5px;
+      border-radius: 5px;
+    }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      overflow-x: auto;
+      margin: 16px 0 22px;
+      line-height: 1.5;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+      font-size: 0.86rem;
+    }
+    .callout {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin: 22px 0;
+    }
+    .callout p:last-child { margin-bottom: 0; }
+    footer {
+      margin-top: 48px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <a class="back" href="https://samuelsluiter-cyber.github.io/">← Samuel Sluiter</a>
+
+    <article>
+      <header>
+        <h1>Live PS5 DualSense Audio-to-Haptics on macOS Without BlackHole</h1>
+        <p class="meta">
+          By <a href="https://samuelsluiter-cyber.github.io/" rel="author">Samuel Sluiter</a>
+          (<a href="https://github.com/samuelsluiter-cyber" rel="me">@samuelsluiter-cyber</a>) ·
+          <time datetime="2026-12-10">December 10, 2026</time> ·
+          Swift 6 · CoreAudio · PlayStation DualSense
+        </p>
+      </header>
+
+      <p>
+        When you plug a PlayStation 5 DualSense controller into a Mac over USB-C, it enumerates as a
+        <strong>4-channel 48 kHz USB audio device</strong>. Channels 1 and 2 drive the 3.5 mm headset jack,
+        while <strong>channels 3 and 4 directly drive the left and right voice-coil haptic actuators</strong>
+        in the grips. That is how PS5 games achieve crisp, directional HD haptics instead of coarse spinning-motor rumble.
+      </p>
+
+      <p>
+        On macOS—especially when playing Windows titles through <strong>CrossOver, Whisky, or Wine</strong>—most games
+        either drop standard rumble completely or have no native DualSense haptics path. Historically, routing Mac game audio
+        into DualSense channels 3 &amp; 4 required installing a kernel/HAL virtual audio driver like BlackHole and manually
+        wiring Multi-Output Devices in Audio MIDI Setup. While building
+        <a href="https://github.com/samuelsluiter-cyber/DualSenseMac"><strong>DualSenseMac</strong></a>
+        in pure zero-dependency Swift 6, I eliminated that entire setup using Apple's native
+        <strong>CoreAudio Process Tap</strong> API.
+      </p>
+
+      <h2>1. Tapping Only the Active Game or Wine Process</h2>
+      <p>
+        macOS exposes <code>AudioHardwareCreateProcessTap</code> alongside <code>CATapDescription</code>. Instead of hijacking
+        the user's default output device, DualSenseMac translates the target game or Wine process PIDs into CoreAudio process
+        objects and creates a private, unmuted tap:
+      </p>
+
+      <pre><code>let tapDesc = CATapDescription(stereoMixdownOfProcesses: processObjects)
+tapDesc.name = "DualSenseMac Haptics Tap"
+tapDesc.isPrivate = true
+tapDesc.muteBehavior = .unmuted
+
+var newTapID: AudioObjectID = kAudioObjectUnknown
+let status = AudioHardwareCreateProcessTap(tapDesc, &amp;newTapID)</code></pre>
+
+      <p>
+        Because <code>muteBehavior</code> is <code>.unmuted</code>, your headphones or speakers stay completely untouched.
+        The tap is wrapped in a private CoreAudio Aggregate Device (<code>kAudioAggregateDeviceTapListKey</code> with
+        <code>kAudioSubTapDriftCompensationKey: true</code>), and we query <code>kAudioTapPropertyFormat</code> so input
+        at 44.1 kHz or 96 kHz is cleanly resampled to the DualSense's native 48 kHz rate.
+      </p>
+
+      <h2>2. Allocation-Free Real-Time DSP for Voice-Coil Actuators</h2>
+      <p>
+        Feeding raw full-band game audio into channels 3 &amp; 4 feels muddy: dialogue and UI clicks buzz constantly while
+        sub-audible DC drift wastes actuator excursion. In <code>AudioHapticsDSP.swift</code>, every sample passes through
+        an allocation-free, 6-stage pipeline safe for CoreAudio real-time IOProcs:
+      </p>
+
+      <ul>
+        <li><strong>High-pass biquad</strong> (12–120 Hz): removes DC offset and sub-audible drift.</li>
+        <li><strong>Low-pass biquad</strong>: isolates explosions, footsteps, gunshots, and engines while rejecting speech and sibilance.</li>
+        <li><strong>Low-shelf bass boost at 68 Hz</strong>: targets the DualSense actuator resonant sweet spot (~55–90 Hz).</li>
+        <li><strong>Mid/Side stereo separation</strong>: configurable between mono rumble and directional L/R grip haptics.</li>
+        <li><strong>Asymmetric smooth noise gate</strong> (attack <code>0.08</code>, release <code>0.002</code>): silences quiet ambient hiss.</li>
+        <li><strong>Soft clipper</strong> (<code>0.92 * tanhf(x)</code>): prevents harsh mechanical rattle on loud transients.</li>
+      </ul>
+
+      <pre><code>@inline(__always)
+public func processSample(left: Float, right: Float) -&gt; (Float, Float) {
+    var l = shelfL.process(lpL.process(hpL.process(left)))
+    var r = shelfR.process(lpR.process(hpR.process(right)))
+
+    let mid = 0.5 * (l + r)
+    l = mid + (l - mid) * stereoSeparation
+    r = mid + (r - mid) * stereoSeparation
+
+    let peak = max(abs(l), abs(r))
+    let targetGate: Float = peak &gt;= noiseGate ? 1.0 : 0.0
+    gateEnvelope += (targetGate &gt; gateEnvelope ? 0.08 : 0.002) * (targetGate - gateEnvelope)
+
+    l = 0.92 * tanhf(l * gain * gateEnvelope)
+    r = 0.92 * tanhf(r * gain * gateEnvelope)
+    return (l, r)
+}</code></pre>
+
+      <h2>3. The Sony HID Quirk That Blocks USB Channels 3 &amp; 4</h2>
+      <p>
+        One subtle trap when combining HID control (Adaptive Triggers, Lightbar, custom rumble patterns) with USB Audio-to-Haptics:
+        if you previously sent a legacy rumble report with <code>validFlag0 = 0x01 | 0x02</code>, the DualSense firmware keeps
+        the actuators locked in legacy-rumble emulation and ignores channels 3 &amp; 4.
+      </p>
+      <p>
+        The fix in <code>DualSenseReportBuilder.buildCommonPayload</code> is sending <code>validFlag0 = 0x01</code>
+        <em>without</em> bit <code>0x02</code> (and zeroed motor bytes), which cleanly hands actuator ownership back to the
+        USB audio stream while keeping Adaptive Trigger and Lightbar HID packets working over both 48-byte USB (<code>0x02</code>)
+        and 78-byte CRC-32 Bluetooth (<code>0x31</code>) reports.
+      </p>
+
+      <h2>4. Keeping Wine / CrossOver Inputs Untouched</h2>
+      <p>
+        Finally, DualSenseMac opens the controller using <strong>Non-Exclusive HID</strong> (<code>kIOHIDOptionsTypeNone</code>),
+        so Wine, CrossOver, Steam, and native macOS games never lose controller input—and includes a
+        <strong>DSX / DualSenseY UDP Bridge on port 6969</strong> so Windows mods running inside CrossOver can still drive
+        your Mac's Adaptive Triggers and Lightbar live.
+      </p>
+
+      <div class="callout">
+        <p><strong>Try DualSenseMac (Free, MIT Open Source, Swift 6, macOS 15+):</strong></p>
+        <pre><code>brew install --cask samuelsluiter-cyber/tap/dualsensemac</code></pre>
+        <p>
+          Full source code, 78 unit tests, and direct Apple Silicon downloads on GitHub:
+          <a href="https://github.com/samuelsluiter-cyber/DualSenseMac">github.com/samuelsluiter-cyber/DualSenseMac</a>.
+        </p>
+      </div>
+    </article>
+
+    <footer>
+      <p>
+        Written by <a href="https://samuelsluiter-cyber.github.io/">Samuel Sluiter</a> ·
+        <a href="https://github.com/samuelsluiter-cyber" rel="me">github.com/samuelsluiter-cyber</a>
+      </p>
+    </footer>
+  </div>
+</body>
+</html>
