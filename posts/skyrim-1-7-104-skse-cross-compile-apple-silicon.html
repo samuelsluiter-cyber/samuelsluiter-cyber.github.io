@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Cross-Compiling 11 Skyrim SE/AE 1.7.104 SKSE Plugins on Apple Silicon – Samuel Sluiter</title>
+  <meta name="description" content="How to cross-compile Windows x64 Skyrim SE/AE 1.7.104 (SKSE 2.3.x) plugins on macOS Apple Silicon using clang-cl, lld-link, xwin, and CommonLibSSE-NG 13.1—plus fixing 1.7.99+ vtable shifts and SKSE 2.3.x translation bugs.">
+  <link rel="canonical" href="https://samuelsluiter-cyber.github.io/posts/skyrim-1-7-104-skse-cross-compile-apple-silicon.html">
+  <link rel="icon" href="https://github.com/samuelsluiter-cyber.png?size=64" type="image/png">
+  <link rel="author" href="https://samuelsluiter-cyber.github.io/">
+  <meta property="og:title" content="Cross-Compiling 11 Skyrim SE/AE 1.7.104 SKSE Plugins on Apple Silicon">
+  <meta property="og:description" content="clang-cl + xwin + CommonLibSSE-NG 13.1 workflow, 1.7.99+ PlayerInputHandler/MenuEventHandler vtable shifts, and live verification notes.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://samuelsluiter-cyber.github.io/posts/skyrim-1-7-104-skse-cross-compile-apple-silicon.html">
+  <meta property="og:image" content="https://github.com/samuelsluiter-cyber.png?size=400">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Cross-Compiling 11 Skyrim SE/AE 1.7.104 SKSE Plugins on Apple Silicon (clang-cl, xwin & 1.7.99+ VTable Shifts)",
+    "description": "How to cross-compile Windows x64 Skyrim SE/AE 1.7.104 SKSE plugins on macOS Apple Silicon using clang-cl, lld-link, xwin, and CommonLibSSE-NG 13.1, and fix 1.7.99+ vtable shifts and SKSE 2.3.x translation loading.",
+    "datePublished": "2026-12-14",
+    "dateModified": "2026-12-14",
+    "url": "https://samuelsluiter-cyber.github.io/posts/skyrim-1-7-104-skse-cross-compile-apple-silicon.html",
+    "author": {
+      "@type": "Person",
+      "name": "Samuel Sluiter",
+      "alternateName": "samuelsluiter-cyber",
+      "url": "https://samuelsluiter-cyber.github.io/",
+      "image": "https://github.com/samuelsluiter-cyber.png?size=400",
+      "sameAs": [
+        "https://github.com/samuelsluiter-cyber",
+        "https://dev.to/samuelsluiter-cyber"
+      ]
+    },
+    "about": [
+      "Skyrim SE/AE 1.7.104",
+      "SKSE",
+      "CommonLibSSE-NG",
+      "clang-cl",
+      "C++23",
+      "Apple Silicon"
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #f6f8fa;
+      --bg-dark: #0d1117;
+      --surface-light: #ffffff;
+      --surface-dark: #161b22;
+      --code-light: #eef2f6;
+      --code-dark: #1c2128;
+      --fg-light: #1f2328;
+      --fg-dark: #e6edf3;
+      --muted-light: #59636e;
+      --muted-dark: #8b949e;
+      --border-light: #d1d9e0;
+      --border-dark: #30363d;
+      --accent-light: #0969da;
+      --accent-dark: #58a6ff;
+
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --code: var(--code-light);
+      --fg: var(--fg-light);
+      --muted: var(--muted-light);
+      --border: var(--border-light);
+      --accent: var(--accent-light);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --code: var(--code-dark);
+        --fg: var(--fg-dark);
+        --muted: var(--muted-dark);
+        --border: var(--border-dark);
+        --accent: var(--accent-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --code: light-dark(var(--code-light), var(--code-dark));
+        --fg: light-dark(var(--fg-light), var(--fg-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 1.03rem;
+      line-height: 1.7;
+      text-align: start;
+      overflow-wrap: break-word;
+    }
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 4.5rem;
+    }
+    .back {
+      display: inline-block;
+      margin-bottom: 1.5rem;
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+      font-size: 0.94rem;
+    }
+    .back:hover { text-decoration: underline; }
+    article header {
+      margin-bottom: 1.75rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 {
+      font-size: clamp(1.65rem, 1.1rem + 2.4vw, 2.3rem);
+      line-height: 1.2;
+      margin: 0 0 0.75rem;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin: 0;
+    }
+    .meta a { color: var(--accent); text-decoration: none; }
+    .meta a:hover { text-decoration: underline; }
+    h2 {
+      font-size: 1.35rem;
+      margin: 2.1rem 0 0.75rem;
+      line-height: 1.3;
+      text-wrap: balance;
+    }
+    p {
+      margin: 0 0 1rem;
+      text-wrap: pretty;
+    }
+    ul { margin: 0 0 1.15rem; padding-left: 1.4rem; }
+    li { margin-bottom: 0.4rem; }
+    a { color: var(--accent); }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code);
+      padding: 0.12rem 0.35rem;
+      border-radius: 5px;
+    }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.15rem;
+      overflow-x: auto;
+      margin: 1rem 0 1.4rem;
+      line-height: 1.5;
+    }
+    pre code {
+      background: none;
+      padding: 0;
+      font-size: 0.86rem;
+    }
+    .callout {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 0.9rem 1.15rem;
+      margin: 1.4rem 0;
+    }
+    .callout p:last-child { margin-bottom: 0; }
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.15rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <a class="back" href="https://samuelsluiter-cyber.github.io/">← Samuel Sluiter</a>
+
+    <article>
+      <header>
+        <h1>Cross-Compiling 11 Skyrim SE/AE 1.7.104 SKSE Plugins on Apple Silicon</h1>
+        <p class="meta">
+          By <a href="https://samuelsluiter-cyber.github.io/" rel="author">Samuel Sluiter</a>
+          (<a href="https://github.com/samuelsluiter-cyber" rel="me">@samuelsluiter-cyber</a>) ·
+          <time datetime="2026-12-14">December 14, 2026</time> ·
+          C++23 · CommonLibSSE-NG 13.1 · clang-cl &amp; xwin
+        </p>
+      </header>
+
+      <p>
+        When Bethesda pushed the Skyrim Special Edition <strong>1.7.99 / 1.7.104</strong> update (paired with
+        <strong>SKSE 2.3.x</strong>), dozens of staple open-source plugins broke—either failing to load with
+        <em>"must be recompiled for new address library"</em> or silently crashing at runtime because of changed
+        virtual method tables.
+      </p>
+
+      <p>
+        Instead of spinning up a Windows VM with Visual Studio, I built a reproducible cross-compilation pipeline on
+        <strong>Apple Silicon macOS</strong> using Homebrew LLVM (<code>clang-cl</code>, <code>lld-link</code>),
+        <code>xwin</code> for the Windows SDK/CRT headers, and <strong>CommonLibSSE-NG 13.1.0</strong>. Over a few
+        days this produced <strong>11 live-verified Skyrim 1.7.104 ports</strong> (covering ~125,000 combined Nexus
+        endorsements), with three upstream pull requests already merged by their original authors
+        (<em>Skyrim Character Sheet</em>, <em>Dialogue More NPC Info</em>, and <em>Glow Be Gone SKSE Updated</em>).
+      </p>
+
+      <h2>1. The 1.7.99+ VTable Shift That Breaks Naive Recompiles</h2>
+      <p>
+        Simply bumping CommonLibSSE-NG and recompiling is not enough for plugins that hook or subclass input handlers.
+        Skyrim <strong>1.7.99</strong> inserted two virtual functions (<code>ProcessMotionGesture</code> at slot
+        <code>0x02</code> and <code>ProcessSixaxis</code> at slot <code>0x03</code>) into both
+        <code>RE::PlayerInputHandler</code> and <code>RE::MenuEventHandler</code>.
+      </p>
+      <ul>
+        <li>
+          <strong>Hooking a <code>PlayerInputHandler</code> subclass</strong> (e.g., <em>TK Dodge RE</em> hooking
+          <code>SprintHandler::ProcessButton</code>): a hardcoded <code>write_vfunc(0x04, ...)</code> now hooks
+          <code>ProcessThumbstick</code> instead of <code>ProcessButton</code> (which shifted to <code>0x06</code>).
+        </li>
+        <li>
+          <strong>Subclassing <code>RE::MenuEventHandler</code></strong> (e.g., <em>Skyrim Character Sheet</em>):
+          inheriting <code>RE::MenuEventHandler</code> directly crashes on 1.7.99+. Migrating to
+          <code>RE::MenuEventHandlerEx</code> lets CommonLibSSE-NG 13.1 synthesize a runtime-accurate vtable across
+          SE, AE 1.6.x, AE 1.7.99+, and VR.
+        </li>
+      </ul>
+
+      <pre><code>std::size_t idx = 0x04;
+if (REL::Module::IsAtLeast(SKSE::RUNTIME_SSE_1_7_99)) {
+    idx += RE::PlayerInputHandler::kAE1799AddedVFuncCount; // +2 -&gt; 0x06
+}
+stl::write_vfunc&lt;RE::SprintHandler&gt;(idx, ProcessButton);</code></pre>
+
+      <h2>2. SKSE 2.3.x and Raw <code>$KEYS</code> in DLL-Only Mods</h2>
+      <p>
+        Even after <em>Quest Journal Overhaul</em> loaded cleanly on 1.7.104, every category header in the journal
+        showed raw placeholders like <code>$QUESTS</code> and <code>$SHOW_MAP</code>. SKSE 2.3.x only auto-imports
+        <code>Interface/Translations/&lt;Name&gt;_&lt;LANG&gt;.txt</code> for loaded <code>.esp</code>/<code>.esm</code>/<code>.esl</code>
+        plugins—and DLL-only mods have none.
+      </p>
+      <p>
+        The fix is loading the mod's UTF-16LE translation file directly into <code>RE::BSScaleformTranslator</code>
+        at <code>kDataLoaded</code> using <code>insert()</code>, so any existing user translation override still wins.
+      </p>
+
+      <h2>3. Real <code>clang-cl</code> + <code>xwin</code> Gotchas on macOS</h2>
+      <p>
+        Cross-compiling Windows C++23 DLLs from macOS works surprisingly well once you pass
+        <code>CommonLibSSE-NG/cmake/toolchain-linux-clangcl.cmake</code>, <code>-DBUILD_TESTS=OFF</code>, and
+        <code>-DENABLE_SKYRIM_VR=OFF</code>. A few real-world quirks came up across the 11 plugins:
+      </p>
+      <ul>
+        <li>
+          <strong>Unimplemented vftable references:</strong> calling <code>keyboard-&gt;IsPressed(key)</code> in
+          <em>Dual Wield Parrying SKSE</em> pulled in <code>BSWin32KeyboardDevice.cpp.obj</code> and failed to link
+          under <code>clang-cl</code>; checking the bit directly on <code>keyboard-&gt;GetRuntimeData().curState</code>
+          resolved it cleanly with zero overhead.
+        </li>
+        <li>
+          <strong>Explicit template instantiations:</strong> <em>Glow Be Gone</em> relied on MSVC behavior around
+          <code>DKUtil</code>'s <code>extern template class AData&lt;...&gt;</code>; instantiating the four
+          <code>AData</code> specializations explicitly in <code>Config.cpp</code> fixed linking.
+        </li>
+        <li>
+          <strong>Hardcoded AE offsets:</strong> in <em>Dialogue More NPC Info</em>, replacing a hardcoded AE ID
+          (<code>215255</code>) with <code>RE::VTABLE_DialogueMenu[0]</code> made the hook version-independent across
+          1.6.x and 1.7.x (and was merged into official v1.0.9.2).
+        </li>
+        <li>
+          <strong>Live verification discipline:</strong> a clean compile only proves the toolchain, never runtime
+          correctness. Every single DLL was launched in Skyrim 1.7.104 / SKSE 2.3.1 (checking for
+          <code>^init complete</code>—not <code>init complete</code>, which falsely matches <code>preinit complete</code>—and
+          verifying plugin load logs and hook registration).
+        </li>
+      </ul>
+
+      <div class="callout">
+        <p><strong>All 11 Live-Verified Ports, SHA-256 Checksums &amp; Build Guides:</strong></p>
+        <p>
+          Full index, upstream PR links, and reproducible <code>BUILD-1.7.md</code> instructions on GitHub:
+          <a href="https://github.com/samuelsluiter-cyber/skyrim-1.7-ports">github.com/samuelsluiter-cyber/skyrim-1.7-ports</a>.
+        </p>
+      </div>
+    </article>
+
+    <footer>
+      <p>
+        Written by <a href="https://samuelsluiter-cyber.github.io/">Samuel Sluiter</a> ·
+        <a href="https://github.com/samuelsluiter-cyber" rel="me">github.com/samuelsluiter-cyber</a>
+      </p>
+    </footer>
+  </div>
+</body>
+</html>

@@ -20,7 +20,7 @@
     "headline": "Live PS5 DualSense Audio-to-Haptics on macOS Without BlackHole (Swift 6 + CoreAudio Process Tap)",
     "description": "How DualSenseMac captures per-process Wine/CrossOver game audio on macOS using CoreAudio Process Tap, runs allocation-free real-time DSP in Swift 6, and drives PS5 DualSense USB channels 3 and 4 voice-coil actuators without BlackHole.",
     "datePublished": "2026-12-10",
-    "dateModified": "2026-12-10",
+    "dateModified": "2026-12-14",
     "url": "https://samuelsluiter-cyber.github.io/posts/dualsense-mac-coreaudio-haptics.html",
     "author": {
       "@type": "Person",
@@ -247,7 +247,7 @@ let status = AudioHardwareCreateProcessTap(tapDesc, &amp;newTapID)</code></pre>
         <li><strong>Low-pass biquad</strong>: isolates explosions, footsteps, gunshots, and engines while rejecting speech and sibilance.</li>
         <li><strong>Low-shelf bass boost at 68 Hz</strong>: targets the DualSense actuator resonant sweet spot (~55–90 Hz).</li>
         <li><strong>Mid/Side stereo separation</strong>: configurable between mono rumble and directional L/R grip haptics.</li>
-        <li><strong>Asymmetric smooth noise gate</strong> (attack <code>0.08</code>, release <code>0.002</code>): silences quiet ambient hiss.</li>
+        <li><strong>Asymmetric smooth noise gate</strong> (sample-rate-derived time constants: ~0.25 ms attack, ~10.4 ms release): silences quiet ambient hiss consistently across 44.1 / 48 / 96 kHz.</li>
         <li><strong>Soft clipper</strong> (<code>0.92 * tanhf(x)</code>): prevents harsh mechanical rattle on loud transients.</li>
       </ul>
 
@@ -262,7 +262,8 @@ public func processSample(left: Float, right: Float) -&gt; (Float, Float) {
 
     let peak = max(abs(l), abs(r))
     let targetGate: Float = peak &gt;= noiseGate ? 1.0 : 0.0
-    gateEnvelope += (targetGate &gt; gateEnvelope ? 0.08 : 0.002) * (targetGate - gateEnvelope)
+    let coeff: Float = targetGate &gt; gateEnvelope ? gateAttackCoeff : gateReleaseCoeff
+    gateEnvelope += coeff * (targetGate - gateEnvelope)
 
     l = 0.92 * tanhf(l * gain * gateEnvelope)
     r = 0.92 * tanhf(r * gain * gateEnvelope)
@@ -294,7 +295,7 @@ public func processSample(left: Float, right: Float) -&gt; (Float, Float) {
         <p><strong>Try DualSenseMac (Free, MIT Open Source, Swift 6, macOS 15+):</strong></p>
         <pre><code>brew install --cask samuelsluiter-cyber/tap/dualsensemac</code></pre>
         <p>
-          Full source code, 78 unit tests, and direct Apple Silicon downloads on GitHub:
+          Full source code, 84 unit tests, EN / DE / FR localization, and direct Apple Silicon downloads on GitHub:
           <a href="https://github.com/samuelsluiter-cyber/DualSenseMac">github.com/samuelsluiter-cyber/DualSenseMac</a>.
         </p>
       </div>
