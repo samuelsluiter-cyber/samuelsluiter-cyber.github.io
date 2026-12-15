@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Building BWL Lab: A Zero-Dependency Accounting, Corporate Finance &amp; Statistics Engine in Vanilla JS – Samuel Sluiter</title>
+  <meta name="description" content="How Samuel Sluiter built BWL Lab: a zero-dependency client-side engine for double-entry T-accounts, Newton-Raphson + bisection IRR, Break-Even, Lorenz/Gini, and pure-SVG charts with 13 Node.js unit tests.">
+  <link rel="canonical" href="https://samuelsluiter-cyber.github.io/posts/bwl-lab-zero-dependency-accounting-finance-engine.html">
+  <link rel="icon" href="https://github.com/samuelsluiter-cyber.png?size=64" type="image/png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    "headline": "Building BWL Lab: A Zero-Dependency Accounting, Corporate Finance & Statistics Engine in Vanilla JS",
+    "author": {
+      "@type": "Person",
+      "name": "Samuel Sluiter",
+      "url": "https://samuelsluiter-cyber.github.io/"
+    },
+    "datePublished": "2026-12-15",
+    "dateModified": "2026-12-15",
+    "url": "https://samuelsluiter-cyber.github.io/posts/bwl-lab-zero-dependency-accounting-finance-engine.html",
+    "keywords": ["JavaScript", "Finance", "Accounting", "T-Accounts", "NPV", "IRR", "SVG", "Open Source"]
+  }
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #f6f8fa; --bg-dark: #0d1117;
+      --surface-light: #ffffff; --surface-dark: #161b22;
+      --fg-light: #1f2328; --fg-dark: #e6edf3;
+      --muted-light: #59636e; --muted-dark: #8b949e;
+      --border-light: #d1d9e0; --border-dark: #30363d;
+      --accent-light: #0969da; --accent-dark: #58a6ff;
+      --bg: var(--bg-light); --surface: var(--surface-light);
+      --fg: var(--fg-light); --muted: var(--muted-light);
+      --border: var(--border-light); --accent: var(--accent-light);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark); --surface: var(--surface-dark);
+        --fg: var(--fg-dark); --muted: var(--muted-dark);
+        --border: var(--border-dark); --accent: var(--accent-dark);
+      }
+    }
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --fg: light-dark(var(--fg-light), var(--fg-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 1rem/1.7 system-ui, -apple-system, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 40px 20px 72px; }
+    a { color: var(--accent); }
+    h1 { font-size: clamp(1.75rem, 4vw, 2.3rem); line-height: 1.2; text-wrap: balance; margin: 12px 0; }
+    h2 { font-size: 1.3rem; margin-top: 32px; border-bottom: 1px solid var(--border); padding-bottom: 6px; text-wrap: balance; }
+    p, li { text-wrap: pretty; }
+    .meta { color: var(--muted); font-size: 0.9rem; margin-bottom: 24px; }
+    pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-size: 0.88rem; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .cta { display: inline-block; padding: 9px 15px; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; margin-right: 10px; }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a href="../">← Samuel Sluiter Portfolio</a></p>
+    <h1>Building BWL Lab: A Zero-Dependency Accounting, Corporate Finance &amp; Statistics Engine in Vanilla JS</h1>
+    <p class="meta">By <a href="../">Samuel Sluiter</a> (<code>@samuelsluiter-cyber</code>) · December 15, 2026</p>
+
+    <p>
+      While studying Business Administration (BWL), I kept bouncing between half-broken spreadsheets, static PDF formula sheets, and ad-heavy web calculators to verify problems across Corporate Finance, Double-Entry Accounting, Costing, Statistics, and Operations. So I built <a href="https://samuelsluiter-cyber.github.io/bwl-lab/"><strong>BWL Lab</strong></a> — an open-source, zero-dependency workbench that runs 100% client-side with live SVG charts, step-by-step formulas, and CSV exports.
+    </p>
+    <p>
+      <a class="cta" href="https://samuelsluiter-cyber.github.io/bwl-lab/">Try Live Demo</a>
+      <a href="https://github.com/samuelsluiter-cyber/bwl-lab">Source on GitHub (MIT)</a>
+    </p>
+
+    <h2>1. Decoupling Pure Math Engines from the DOM</h2>
+    <p>
+      Every calculation module (<code>finance.js</code>, <code>accounting.js</code>, <code>costing.js</code>, <code>stats.js</code>, <code>operations.js</code>) is a pure ES module with zero DOM calls. That lets Node's built-in test runner (<code>node --test</code>) verify all 13 textbook test cases in ~60 ms with zero <code>npm install</code> dependencies.
+    </p>
+
+    <h2>2. Bulletproof IRR: Damped Newton-Raphson + Bracketed Bisection</h2>
+    <p>
+      Computing the Internal Rate of Return (IRR) looks simple until Newton-Raphson diverges near flat derivatives or unusual cashflow profiles. In <code>src/finance.js</code>, we try multi-start Newton-Raphson first and fall back to bracketed bisection on <code>[-0.95, 5.0]</code> whenever a sign change exists:
+    </p>
+<pre><code>let f = 0, df = 0;
+for (let t = 0; t &lt; cashflows.length; t++) {
+  const denom = Math.pow(1 + r, t);
+  f += cashflows[t] / denom;
+  if (t &gt; 0) df -= (t * cashflows[t]) / (denom * (1 + r));
+}
+const next = r - f / df;</code></pre>
+
+    <h2>3. Double-Entry T-Accounts &amp; the Balance Sheet Invariant</h2>
+    <p>
+      The hardest part for first-year accounting students isn't memorizing a single journal entry — it's seeing how a compound entry (like a credit sale with 19% VAT, straight-line depreciation, or prepaid rent via ARAP) flows simultaneously into T-accounts, the Income Statement (GuV), and the Closing Balance Sheet.
+    </p>
+    <p>
+      In <code>src/accounting.js</code>, every posted entry is checked for <code>Debit === Credit</code>, aggregated into classic two-column T-accounts, closed into GuV (expenses/revenues) or SBK (assets/liabilities/equity), and verified against the fundamental invariant <code>Assets === Closing Equity + Liabilities</code>.
+    </p>
+
+    <h2>4. Pure-SVG Charts Without Chart.js</h2>
+    <p>
+      Rather than shipping 200 KB of charting libraries, <code>src/charts.js</code> renders crisp, theme-aware <code>&lt;svg viewBox&gt;</code> charts (NPV curve with IRR marker, stacked loan amortization bars, Break-Even crossover, Lorenz curve with shaded Gini area, Gaussian bell curve via Abramowitz-Stegun <code>erf</code>, ABC Pareto curve, and Andler EOQ cost curves) using CSS custom properties so they follow light/dark mode automatically.
+    </p>
+
+    <h2>Try It or Fork It</h2>
+    <p>
+      The entire app is MIT-licensed and runs straight from GitHub Pages: <a href="https://samuelsluiter-cyber.github.io/bwl-lab/">samuelsluiter-cyber.github.io/bwl-lab/</a> · <a href="https://github.com/samuelsluiter-cyber/bwl-lab">github.com/samuelsluiter-cyber/bwl-lab</a>.
+    </p>
+  </main>
+</body>
+</html>
